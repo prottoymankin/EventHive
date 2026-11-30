@@ -12,4 +12,10 @@ router.post(
   bookingController.bookEvent
 );
 
+router.get(
+  "/",
+  authenticateMiddleware,
+  bookingController.getBookings
+);
+
 export const bookingRoutes = router;

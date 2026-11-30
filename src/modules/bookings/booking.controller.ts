@@ -28,6 +28,23 @@ const bookEvent = async (req: Request, res: Response) => {
   }
 };
 
+const getBookings = async (req: Request, res: Response) => {
+  try {
+    const user_id = req.user!.id;
+
+    const data = await bookingService.getBookings(user_id);
+
+    return sendResponse(res, 200, "Bookings retrieved successfully", true, data);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return sendResponse(res, error.statusCode, error.message, false);
+    }
+
+    return sendResponse(res, 500, "Internal server error", false);
+  }
+};
+
 export const bookingController = {
-  bookEvent
+  bookEvent,
+  getBookings
 };
