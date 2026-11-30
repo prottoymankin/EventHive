@@ -44,7 +44,28 @@ const getBookings = async (req: Request, res: Response) => {
   }
 };
 
+const cancelBooking = async (req: Request, res: Response) => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return sendResponse(res, 400, "Invalid event id", false);
+    }
+
+    const data = await bookingService.cancelBooking(id, req.user!.id);
+
+    sendResponse(res, 200, "Booking cancelled successfully", true, data);
+  } catch (error: unknown) {
+    if (error instanceof AppError) {
+      return sendResponse(res, error.statusCode, error.message, false);
+    }
+
+    return sendResponse(res, 500, "Internal server error", false);
+  }
+};
+
 export const bookingController = {
   bookEvent,
-  getBookings
+  getBookings,
+  cancelBooking
 };

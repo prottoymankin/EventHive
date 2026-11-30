@@ -73,7 +73,50 @@ const getBookings = async (user_id: number) => {
   return booking_query_result.rows;
 };
 
+const cancelBooking = async (id: number, user_id: number) => {
+  const booking_query_result = await pool.query(`
+    SELECT *
+    FROM bookings
+    WHERE id = $1
+  `, [id]);
+
+  const booking = booking_query_result.rows[0];
+
+  if (!booking) {
+    throw new AppError(400, "No booking found");
+  }
+
+  if (booking.attendee_id !== user_id) {
+    throw new AppError(403, "You are not allowed to cancel this booking.");
+  }
+
+  if (booking.status === "cancelled") {
+    throw new AppError(409, "This booking has already been cancelled.");
+  }
+
+  const is_event_started = Date.now() > new Date(booking.date).getTime();
+
+  if (is_event_started) {
+    throw new AppError(400, "Booking cannot be cancelled after the event has started.")
+  }
+
+  const update_status_query_result = await pool.query(`
+    UPDATE bookings
+    SET status = 'cancelled'
+    WHERE id = $1
+  `, [id]);
+
+  await pool.query(`
+    UPDATE events
+    SET available_seats = available_seats + $1
+    WHERE id = $2
+  `, [booking.tickets_booked ,booking.event_id]);
+
+  return update_status_query_result.rows[0];
+};
+
 export const bookingService = {
   bookEvent,
-  getBookings
+  getBookings,
+  cancelBooking
 };
