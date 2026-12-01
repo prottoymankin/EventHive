@@ -9,6 +9,11 @@ export interface Event {
   available_seats: number;
   price: number;
   organizer_id: number;
+  organizer?: {
+    id: number;
+    name: string;
+    email: string;
+  };
   created_at: Date,
   updated_at: Date
 };

@@ -2,7 +2,7 @@ import { pool } from "../../config/db";
 import { AppError } from "../../utils/AppError";
 import { BookEventPayload } from "./booking.schema";
 import { Event } from '../events/event.interface';
-import { Booking } from "./booking.interface";
+import { Booking, BookingWithEvent } from "./booking.interface";
 
 const bookEvent = async (payload: BookEventPayload, user_id: number) => {
   const { event_id, tickets_booked } = payload;
@@ -17,6 +17,18 @@ const bookEvent = async (payload: BookEventPayload, user_id: number) => {
   if (!event) {
     throw new AppError(404, "Event not found");
   }
+
+  const booking = await pool.query<Booking>(`
+    SELECT *
+    FROM bookings
+    WHERE event_id = $1 
+    AND attendee_id = $2 
+    AND status = 'confirmed'
+  `, [event_id, user_id]);
+
+  if (booking.rowCount !== 0) {
+    throw new AppError (409, "You have already booked this event.");
+  } 
 
   const is_booking_closed = Date.now() > new Date(event.date).getTime();
 
@@ -40,7 +52,7 @@ const bookEvent = async (payload: BookEventPayload, user_id: number) => {
     WHERE id = $2
   `, [tickets_booked, payload.event_id]);
 
-  const booking_query_result = await pool.query(`
+  const booking_query_result = await pool.query<Booking>(`
     INSERT INTO bookings (event_id, attendee_id, tickets_booked, total_price)
     VALUES ($1, $2, $3, $4)
     RETURNING *
@@ -50,7 +62,7 @@ const bookEvent = async (payload: BookEventPayload, user_id: number) => {
 };
 
 const getBookings = async (user_id: number) => {
-  const booking_query_result = await pool.query<Booking>(`
+  const booking_query_result = await pool.query<BookingWithEvent>(`
     SELECT
       bookings.id,
       json_build_object(
@@ -74,7 +86,7 @@ const getBookings = async (user_id: number) => {
 };
 
 const cancelBooking = async (id: number, user_id: number) => {
-  const booking_query_result = await pool.query(`
+  const booking_query_result = await pool.query<Booking>(`
     SELECT *
     FROM bookings
     WHERE id = $1
@@ -94,21 +106,29 @@ const cancelBooking = async (id: number, user_id: number) => {
     throw new AppError(409, "This booking has already been cancelled.");
   }
 
-  const is_event_started = Date.now() > new Date(booking.date).getTime();
+  const event_query_result = await pool.query<Event>(`
+    SELECT *
+    FROM events
+    WHERE id = $1
+  `, [booking.event_id]);
+
+  const event = event_query_result.rows[0]
+
+  const is_event_started = Date.now() > new Date(event!.date).getTime();
 
   if (is_event_started) {
     throw new AppError(400, "Booking cannot be cancelled after the event has started.")
   }
 
-  const update_status_query_result = await pool.query(`
+  const update_status_query_result = await pool.query<Booking>(`
     UPDATE bookings
-    SET status = 'cancelled'
+    SET status = 'cancelled', updated_at = NOW()
     WHERE id = $1
   `, [id]);
 
   await pool.query(`
     UPDATE events
-    SET available_seats = available_seats + $1
+    SET available_seats = available_seats + $1, updated_at = NOW()
     WHERE id = $2
   `, [booking.tickets_booked ,booking.event_id]);
 

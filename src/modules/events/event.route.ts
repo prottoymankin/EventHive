@@ -16,7 +16,7 @@ router.get("/", eventController.getAllEvents);
 
 router.get("/:id", eventController.getEventById);
 
-router.post(
+router.patch(
   "/:id",
   authenticateMiddleware,
   authorizationMiddleware("organizer"),
